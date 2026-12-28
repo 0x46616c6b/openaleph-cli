@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -24,7 +25,10 @@ type File struct {
 
 // Query maps the rows of one CSV file to entities.
 type Query struct {
-	CSVURL     string                `yaml:"csv_url"`
+	CSVURL string `yaml:"csv_url"`
+	// Delimiter separates the fields of the CSV file. It is not part of the
+	// `ftm map` format; the default is a comma.
+	Delimiter  string                `yaml:"delimiter"`
 	Filters    map[string]string     `yaml:"filters"`
 	FiltersNot map[string]string     `yaml:"filters_not"`
 	Entities   map[string]*EntityDef `yaml:"entities"`
@@ -104,6 +108,9 @@ func (f *File) validate() error {
 		if q.CSVURL == "" {
 			return fmt.Errorf("%s: csv_url is required (only CSV sources are supported)", where)
 		}
+		if _, err := q.comma(); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		if len(q.Entities) == 0 {
 			return fmt.Errorf("%s: no entities", where)
 		}
@@ -146,6 +153,23 @@ func (p *Property) validate(q Query) error {
 		}
 	}
 	return nil
+}
+
+// comma returns the field delimiter of the query's CSV file.
+func (q Query) comma() (rune, error) {
+	if q.Delimiter == "" {
+		return ',', nil
+	}
+	d := q.Delimiter
+	if d == `\t` {
+		d = "\t"
+	}
+	r := []rune(d)
+	if len(r) != 1 || r[0] == '"' || r[0] == '\r' || r[0] == '\n' || r[0] == utf8.RuneError {
+		return 0, fmt.Errorf("delimiter must be a single character other than a quote or a line break, got %q",
+			q.Delimiter)
+	}
+	return r[0], nil
 }
 
 // entityNames returns the entity names in a stable order.
