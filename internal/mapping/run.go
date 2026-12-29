@@ -1,6 +1,8 @@
 package mapping
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha1" //nolint:gosec // entity IDs, not security
 	"encoding/csv"
@@ -62,7 +64,12 @@ func (f *File) runQuery(ctx context.Context, q Query, baseDir string, add func(E
 	}
 	defer func() { _ = rc.Close() }()
 
-	r := csv.NewReader(rc)
+	comma, err := q.comma()
+	if err != nil {
+		return err
+	}
+	r := csv.NewReader(skipBOM(rc))
+	r.Comma = comma
 	r.FieldsPerRecord = -1
 	r.ReuseRecord = true
 	header, err := r.Read()
@@ -293,6 +300,16 @@ func (q Query) checkColumns(cols map[string]int) error {
 	sort.Strings(have)
 	return fmt.Errorf("column(s) not in the CSV header: %s (header has: %s)",
 		strings.Join(missing, ", "), strings.Join(have, ", "))
+}
+
+// skipBOM drops a UTF-8 byte order mark at the start of r, which would
+// otherwise become part of the first column name.
+func skipBOM(r io.Reader) io.Reader {
+	br := bufio.NewReader(r)
+	if b, err := br.Peek(3); err == nil && bytes.Equal(b, []byte{0xEF, 0xBB, 0xBF}) {
+		_, _ = br.Discard(3)
+	}
+	return br
 }
 
 func openSource(ctx context.Context, ref, baseDir string) (io.ReadCloser, error) {

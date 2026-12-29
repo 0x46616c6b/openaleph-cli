@@ -233,3 +233,57 @@ queries:
 		t.Fatalf("payments=%d shops=%d, want 2 and 1: %+v", payments, shops, got)
 	}
 }
+
+func TestRunDelimiterAndBOM(t *testing.T) {
+	m := `
+queries:
+  - csv_url: c.csv
+    delimiter: ";"
+    entities:
+      p:
+        schema: Person
+        keys: [id]
+        properties:
+          name: {column: name}
+          address: {column: city}
+`
+	// UTF-8 with BOM and semicolons, as exported by Excel and many database tools
+	got, err := run(t, m, "c.csv", "\uFEFFid;name;city\n1;Anna;\"Leipzig; Sachsen\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Properties["name"][0] != "Anna" || got[0].Properties["address"][0] != "Leipzig; Sachsen" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRunTabDelimiter(t *testing.T) {
+	m := "queries:\n  - csv_url: c.tsv\n    delimiter: \\t\n    entities:\n      p:\n" +
+		"        schema: Person\n        keys: [id]\n        properties:\n          name: {column: name}\n"
+	got, err := run(t, m, "c.tsv", "id\tname\n1\tAnna\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Properties["name"][0] != "Anna" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRunBOMWithDefaultDelimiter(t *testing.T) {
+	got, err := run(t, peopleMapping, "people.csv", "\uFEFF"+peopleCSV)
+	if err != nil {
+		t.Fatalf("a BOM must not end up in the first column name: %v", err)
+	}
+	if len(got) == 0 {
+		t.Fatal("no entities")
+	}
+}
+
+func TestParseRejectsBadDelimiter(t *testing.T) {
+	for _, d := range []string{`";;"`, `'"'`, `"\n"`} {
+		y := "queries:\n  - csv_url: a.csv\n    delimiter: " + d + "\n    entities:\n      p: {schema: Person, keys: [a]}\n"
+		if _, err := Parse([]byte(y)); err == nil || !strings.Contains(err.Error(), "delimiter") {
+			t.Errorf("delimiter %s: err = %v", d, err)
+		}
+	}
+}

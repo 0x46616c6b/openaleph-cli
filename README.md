@@ -131,7 +131,9 @@ Collections are referenced by numeric ID or foreign ID.
 
 `oa entity map` reads a [FollowTheMoney mapping](https://followthemoney.tech/docs/mappings/) with CSV sources and
 prints the entities it creates, so `oa entity map people.yml | oa entity write-many my_leak` loads them. SQL sources
-are not supported, and the generated entity IDs are stable but not guaranteed to match those of `ftm map`.
+are not supported, and the generated entity IDs are stable but not guaranteed to match those of `ftm map`. A
+UTF-8 byte order mark is skipped. For files separated by something other than a comma, add `delimiter: ";"` (or
+`delimiter: \t`) to the query, next to `csv_url`; `ftm map` does not know this option.
 
 List-style commands print tables on a terminal. Add `--json fields` (or `--json all`) for JSON and `--jq expression`
 to filter it:

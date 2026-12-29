@@ -20,10 +20,11 @@ func newEntityMapCmd(app *App) *cobra.Command {
 		Long: "Read a mapping file in the format of `ftm map` and print the entities it creates as JSON lines.\n" +
 			"Nothing is sent to OpenAleph; pipe the output to `oa entity write-many` to load it.\n\n" +
 			"Only CSV sources (csv_url, a path, file:// or http(s)://) are supported. Relative paths are resolved\n" +
-			"against the directory of the mapping file. Rows that produce the same entity ID are merged, and the\n" +
-			"entities are held in memory until all files are read. Property values are validated by the server\n" +
-			"when they are written, not here. The generated IDs are stable for the same dataset and keys, but are\n" +
-			"not guaranteed to equal the IDs of `ftm map`.",
+			"against the directory of the mapping file. A UTF-8 byte order mark is skipped; set `delimiter: \";\"`\n" +
+			"(or `delimiter: \\t`) in a query for files that are not comma-separated. Rows that produce the same\n" +
+			"entity ID are merged, and the entities are held in memory until all files are read. Property values\n" +
+			"are validated by the server when they are written, not here. The generated IDs are stable for the\n" +
+			"same dataset and keys, but are not guaranteed to equal the IDs of `ftm map`.",
 		Example: "  $ oa entity map people.yml > people.ftm.json\n" +
 			"  $ oa entity map people.yml | oa entity write-many my_leak",
 		Args: cobra.ExactArgs(1),
