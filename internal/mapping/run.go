@@ -218,26 +218,29 @@ func (p *Property) collect(row func(string) string) []string {
 	return appendUnique(nil, vals...)
 }
 
-// entityID is stable for equal keys. It returns "" when every key is empty.
+// entityID is stable for equal keys. It returns "" when the entity has keys
+// and all of them are empty in this row.
 func (f *File) entityID(def *EntityDef, row func(string) string) string {
 	if def.IDColumn != "" {
 		return row(def.IDColumn)
 	}
 	h := sha1.New() //nolint:gosec // entity IDs, not security
 	h.Write([]byte(f.Dataset + "\x00"))
-	empty := true
+	// With keys, a row whose keys are all empty makes no entity, whatever
+	// key_literal says (as in `ftm map`). Without keys, key_literal alone
+	// gives one fixed entity, such as the organisation a whole file is about.
+	hasKey := len(def.Keys) == 0
 	for _, k := range def.Keys {
 		v := row(k)
 		if v != "" {
-			empty = false
+			hasKey = true
 		}
 		h.Write([]byte(v + "\x00"))
 	}
 	for _, k := range def.KeyLiteral {
-		empty = false
 		h.Write([]byte(k + "\x00"))
 	}
-	if empty {
+	if !hasKey {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))

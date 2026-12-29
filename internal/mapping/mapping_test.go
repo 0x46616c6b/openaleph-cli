@@ -177,6 +177,63 @@ func TestParseValidation(t *testing.T) {
 	}
 }
 
+func TestRunKeyLiteralNeedsAKeyValue(t *testing.T) {
+	m := `
+queries:
+  - csv_url: o.csv
+    entities:
+      shop:
+        schema: Organization
+        key_literal: shop
+        properties:
+          name: {literal: Shop}
+      buyer:
+        schema: Person
+        keys: [user]
+        key_literal: person
+        properties:
+          name: {column: user}
+      payment:
+        schema: Payment
+        keys: [order]
+        key_literal: payment
+        properties:
+          amount: {column: amount}
+          payer: {entity: buyer}
+          beneficiary: {entity: shop}
+`
+	// the second order has no user: it must get no payer rather than a reference to an entity that is never made
+	got, err := run(t, m, "o.csv", "order,user,amount\n1,Anna,10\n2,,20\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, e := range got {
+		ids[e.ID] = true
+	}
+	var payments, shops int
+	for _, e := range got {
+		switch e.Schema {
+		case "Organization":
+			shops++
+		case "Payment":
+			payments++
+			for _, ref := range append(e.Properties["payer"], e.Properties["beneficiary"]...) {
+				if !ids[ref] {
+					t.Errorf("payment %v refers to %s, which is not in the output", e.Properties["amount"], ref)
+				}
+			}
+			if e.Properties["amount"][0] == "20" && len(e.Properties["payer"]) != 0 {
+				t.Errorf("payment without user has payer %v", e.Properties["payer"])
+			}
+		}
+	}
+	// key_literal without keys still makes the one shop all payments point to
+	if payments != 2 || shops != 1 {
+		t.Fatalf("payments=%d shops=%d, want 2 and 1: %+v", payments, shops, got)
+	}
+}
+
 func TestRunDelimiterAndBOM(t *testing.T) {
 	m := `
 queries:
